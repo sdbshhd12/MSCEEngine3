@@ -1,0 +1,118 @@
+cmake_minimum_required(VERSION 3.19)
+
+# 解决方案级别的项目定义
+project(MSCGEngine3 CXX C)
+
+# 启用文件夹组织
+set_property(GLOBAL PROPERTY USE_FOLDERS ON)
+
+# 设置根目录变量
+set(ENGINE_ROOT_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+
+# 设置输出目录
+if(MSVC)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${ENGINE_ROOT_DIR}/bin)
+    set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${ENGINE_ROOT_DIR}/lib)
+    set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${ENGINE_ROOT_DIR}/lib)
+else()
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${ENGINE_ROOT_DIR}/bin)
+    set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${ENGINE_ROOT_DIR}/lib)
+    set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${ENGINE_ROOT_DIR}/lib)
+endif()
+
+# 设置C++标准
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# 包含公共宏定义
+include(${ENGINE_ROOT_DIR}/CMake/CommonMacros.txt)
+
+# 平台特定的编译选项
+if(WIN32)
+    add_definitions(-D_CRT_SECURE_NO_WARNINGS)
+    add_definitions(-D_CONSOLE)
+endif()
+
+add_custom_target(Dependencies DEPENDS ${COOKBOOK_DEPS_CACHE_FILE})
+set_property(TARGET Dependencies PROPERTY FOLDER "third-party")
+
+
+# 包含目录设置
+include_directories(${ENGINE_ROOT_DIR})
+
+# GLFW 设置
+set(GLFW_ROOT_DIR ${ENGINE_ROOT_DIR}/deps/glfw-3.4)
+include_directories(${GLFW_ROOT_DIR}/include)
+# 根据编译器选择对应的库目录
+# 静态链接库
+if(MSVC)
+    set(GLFW_LIB_DIR ${GLFW_ROOT_DIR}/lib-vc2022)
+    
+    # 添加库目录
+    link_directories(${GLFW_LIB_DIR})
+    
+    # 创建GLFW静态库目标（避免DLL依赖）
+    add_library(glfw3 STATIC IMPORTED)
+    set_target_properties(glfw3 PROPERTIES
+        IMPORTED_LOCATION ${GLFW_LIB_DIR}/glfw3.lib
+    )
+    
+    # 添加必要的Windows系统库
+    target_link_libraries(glfw3 INTERFACE
+        opengl32
+        user32
+        gdi32
+        shell32
+        advapi32
+        winmm
+        setupapi
+    )
+# 动态链接库
+# if(MSVC)
+#     set(GLFW_LIB_DIR ${GLFW_ROOT_DIR}/lib-vc2022)
+    
+#     # 添加库目录
+#     link_directories(${GLFW_LIB_DIR})
+    
+#     # 创建GLFW导入库目标
+#     add_library(glfw3 SHARED IMPORTED)
+#     set_target_properties(glfw3 PROPERTIES
+#         IMPORTED_IMPLIB ${GLFW_LIB_DIR}/glfw3dll.lib
+#         IMPORTED_LOCATION ${GLFW_LIB_DIR}/glfw3.dll
+#     )
+elseif(MINGW)
+    set(GLFW_LIB_DIR ${GLFW_ROOT_DIR}/lib-mingw-w64)
+    link_directories(${GLFW_LIB_DIR})
+    
+    # 创建GLFW静态库目标
+    add_library(glfw3 STATIC IMPORTED)
+    set_target_properties(glfw3 PROPERTIES
+        IMPORTED_LOCATION ${GLFW_LIB_DIR}/libglfw3.a
+    )
+endif()
+
+
+# LVK 设置
+set(LVK_ROOT_DIR ${ENGINE_ROOT_DIR}/deps/lightweightvk)
+# 查找Vulkan SDK (LVK需要)
+# find_package(Vulkan REQUIRED)
+# 配置LVK选项 - 禁用不需要的功能以减少依赖
+set(LVK_WITH_SAMPLES   OFF CACHE BOOL "")
+set(LVK_WITH_TRACY     ON  CACHE BOOL "")
+set(LVK_WITH_TRACY_GPU ON  CACHE BOOL "")
+add_subdirectory(deps/lightweightvk)
+
+# shared utils code
+add_subdirectory(shared)
+add_subdirectory(data)
+add_dependencies(SharedUtils Dependencies)
+
+
+# 添加子项目
+# 每个Chapter作为一个子项目
+add_subdirectory(Chapter01/01_CMake)
+add_subdirectory(Chapter01/02_GLFW)
+
+add_subdirectory(Chapter02/01_SwapChain)
+
+
