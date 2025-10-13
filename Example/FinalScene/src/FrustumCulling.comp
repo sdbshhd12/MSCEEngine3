@@ -1,0 +1,117 @@
+//
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+struct AABB {
+  float pt[6];
+};
+
+struct DrawIndexedIndirectCommand {
+  uint count;
+  uint instanceCount;
+  uint firstIndex;
+  int  baseVertex;
+  uint baseInstance;
+};
+
+struct DrawData {
+  uint transformId;
+  uint materialId;
+};
+
+layout(std430, buffer_reference) readonly buffer BoundingBoxes {
+  AABB boxes[];
+};
+
+layout(std430, buffer_reference) readonly buffer DrawDataBuffer {
+  DrawData dd[];
+};
+
+layout(std430, buffer_reference) buffer DrawCommands {
+  uint dummy;
+  DrawIndexedIndirectCommand dc[];
+};
+
+layout(std430, buffer_reference) buffer CullingData {
+  vec4 planes[6];
+  vec4 corners[8];
+  uint numMeshesToCull;
+  uint numVisibleMeshes;
+};
+
+layout(std430, push_constant) uniform PushConstants {
+  DrawCommands commands;
+  DrawDataBuffer drawData;
+  BoundingBoxes AABBs;
+  CullingData frustum;
+};
+
+#define Box_min_x box.pt[0]
+#define Box_min_y box.pt[1]
+#define Box_min_z box.pt[2]
+#define Box_max_x box.pt[3]
+#define Box_max_y box.pt[4]
+#define Box_max_z box.pt[5]
+
+// this is slow - use at your own risk (and just for educational purposes)!
+bool isAABBinFrustum(AABB box)
+{
+  for (int i = 0; i < 6; i++) {
+    int r = 0;
+    r += ( dot( frustum.planes[i], vec4(Box_min_x, Box_min_y, Box_min_z, 1.0f) ) < 0 ) ? 1 : 0;
+    r += ( dot( frustum.planes[i], vec4(Box_max_x, Box_min_y, Box_min_z, 1.0f) ) < 0 ) ? 1 : 0;
+    r += ( dot( frustum.planes[i], vec4(Box_min_x, Box_max_y, Box_min_z, 1.0f) ) < 0 ) ? 1 : 0;
+    r += ( dot( frustum.planes[i], vec4(Box_max_x, Box_max_y, Box_min_z, 1.0f) ) < 0 ) ? 1 : 0;
+    r += ( dot( frustum.planes[i], vec4(Box_min_x, Box_min_y, Box_max_z, 1.0f) ) < 0 ) ? 1 : 0;
+    r += ( dot( frustum.planes[i], vec4(Box_max_x, Box_min_y, Box_max_z, 1.0f) ) < 0 ) ? 1 : 0;
+    r += ( dot( frustum.planes[i], vec4(Box_min_x, Box_max_y, Box_max_z, 1.0f) ) < 0 ) ? 1 : 0;
+    r += ( dot( frustum.planes[i], vec4(Box_max_x, Box_max_y, Box_max_z, 1.0f) ) < 0 ) ? 1 : 0;
+    if ( r == 8 ) return false;
+  }
+
+  int r = 0;
+  r = 0; for ( int i = 0; i < 8; i++ ) r += ( (frustum.corners[i].x > Box_max_x) ? 1 : 0 ); if ( r == 8 ) return false;
+  r = 0; for ( int i = 0; i < 8; i++ ) r += ( (frustum.corners[i].x < Box_min_x) ? 1 : 0 ); if ( r == 8 ) return false;
+  r = 0; for ( int i = 0; i < 8; i++ ) r += ( (frustum.corners[i].y > Box_max_y) ? 1 : 0 ); if ( r == 8 ) return false;
+  r = 0; for ( int i = 0; i < 8; i++ ) r += ( (frustum.corners[i].y < Box_min_y) ? 1 : 0 ); if ( r == 8 ) return false;
+  r = 0; for ( int i = 0; i < 8; i++ ) r += ( (frustum.corners[i].z > Box_max_z) ? 1 : 0 ); if ( r == 8 ) return false;
+  r = 0; for ( int i = 0; i < 8; i++ ) r += ( (frustum.corners[i].z < Box_min_z) ? 1 : 0 ); if ( r == 8 ) return false;
+
+  return true;
+}
+
+void main()
+{
+  // 获取当前计算着色器线程的全局索引
+  // gl_GlobalInvocationID.x 是当前线程在全局工作组中的x坐标索引
+  // 每个线程处理一个网格对象的视锥体剔除
+  const uint idx = gl_GlobalInvocationID.x;
+
+  // 边界检查：确保当前线程索引不超过需要剔除的网格数量
+  // 这防止了访问超出范围的数组元素，避免无效内存访问
+  if (idx < frustum.numMeshesToCull) {
+    
+    // 从间接绘制命令中获取当前网格的基础实例索引
+    // baseInstance 用于标识这个绘制命令对应的实例数据
+    uint baseInstance = commands.dc[idx].baseInstance;
+    
+    // 通过实例数据中的变换ID获取对应的包围盒
+    // drawData.dd[baseInstance].transformId 是变换矩阵的索引
+    // AABBs.boxes[...] 存储了所有网格的轴对齐包围盒数据
+    AABB box = AABBs.boxes[drawData.dd[baseInstance].transformId];
+    
+    // 执行视锥体剔除测试
+    // isAABBinFrustum(box) 检查包围盒是否与视锥体相交
+    // 如果相交则返回1（绘制），否则返回0（剔除）
+    uint numInstances = isAABBinFrustum(box) ? 1 : 0;
+    
+    // 更新间接绘制命令的实例数量
+    // 如果网格在视锥体内，instanceCount=1（绘制1个实例）
+    // 如果网格在视锥体外，instanceCount=0（不绘制，实现剔除）
+    commands.dc[idx].instanceCount = numInstances;
+    
+    // 原子操作累加可见网格数量
+    // 多个线程可能同时执行此操作，使用原子操作确保数据一致性
+    // 只有通过视锥体测试的网格才会增加计数器
+    atomicAdd(frustum.numVisibleMeshes, numInstances);
+  }
+}

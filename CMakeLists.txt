@@ -115,42 +115,8 @@ if(MSVC)
 	target_compile_options(SPIRV  PRIVATE /wd4267)
 endif()
 
-# add_subdirectory(Chapter02/02_HelloTriangle)
-# add_subdirectory(Chapter02/03_GLM)
-
-# add_subdirectory(Chapter03/01_Assimp)
-# add_subdirectory(Chapter03/02_STB)
-# add_subdirectory(Chapter04/01_ImGui)
-# add_subdirectory(Chapter04/02_TracyProfiler)
-# add_subdirectory(Chapter04/03_FPS)
-# add_subdirectory(Chapter04/04_CubeMap)
-# add_subdirectory(Chapter04/05_Camera)
-add_subdirectory(Chapter04/06_DemoApp)
-
-# add_subdirectory(Chapter05/01_MeshOptimizer)
-# add_subdirectory(Chapter05/02_VertexPulling)
-# add_subdirectory(Chapter05/03_MillionCubes)
-add_subdirectory(Chapter05/04_InstancedMeshes)
-add_subdirectory(Chapter05/07_MeshRenderer)
-add_subdirectory(Chapter05/08_ComputeTexture)
-
-# add_subdirectory(Chapter06/01_Unlit)
-# add_subdirectory(Chapter06/02_BRDF_LUT)
-# add_subdirectory(Chapter06/03_FilterEnvmap)
-add_subdirectory(Chapter06/04_MetallicRoughness)
-
-# add_subdirectory(Chapter08/01_DescriptorIndexing)
-# add_subdirectory(Chapter08/02_SceneGraph)
-# add_subdirectory(Chapter08/03_LargeScene)
-
-
-# add_subdirectory(Chapter09/01_AnimationPlayer)
-# add_subdirectory(Chapter09/02_Skinning)
-# add_subdirectory(Chapter09/03_Morph)
-# add_subdirectory(Chapter09/04_Blending)
-
-
-# add_subdirectory(Chapter10/01_Offscreen)
-# add_subdirectory(Chapter10/02_ShadowMapping)
-
-add_subdirectory(Chapter11/01_CullingCPU)
+add_subdirectory(Example/MillionCubes)
+add_subdirectory(Example/PBR)
+add_subdirectory(Example/AnimationSkinning)
+add_subdirectory(Example/AnimationMorph)
+add_subdirectory(Example/FinalScene)
